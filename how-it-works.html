@@ -1,0 +1,1152 @@
+<title>一時停止マナーアプリ — 仕組みの解説</title>
+
+<style>
+  :root {
+    --ground:   #F2F4F6;
+    --surface:  #FFFFFF;
+    --sunk:     #E7EAEE;
+    --rule:     #D3D9E0;
+    --ink:      #16191D;
+    --ink-soft: #3C444E;
+    --muted:    #5B646E;
+    --accent:   #D22B3A;
+    --signal:   #C2600F;
+    --ok:       #0F7A5A;
+    --shadow:   0 1px 2px rgba(22, 25, 29, .06), 0 8px 24px -12px rgba(22, 25, 29, .18);
+
+    --serif: "Hiragino Mincho ProN", "Yu Mincho", "YuMincho", "Noto Serif JP", serif;
+    --sans: "Hiragino Kaku Gothic ProN", "Yu Gothic", "YuGothic", "Noto Sans JP",
+            system-ui, -apple-system, sans-serif;
+    --mono: ui-monospace, SFMono-Regular, Menlo, "Courier New", monospace;
+
+    --measure: 68ch;
+    --wide: 60rem;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --ground:   #12161A;
+      --surface:  #191E24;
+      --sunk:     #0D1114;
+      --rule:     #2C343D;
+      --ink:      #E7EBEF;
+      --ink-soft: #C3CBD4;
+      --muted:    #96A1AC;
+      --accent:   #FF5A67;
+      --signal:   #F0913C;
+      --ok:       #3DBE95;
+      --shadow:   0 1px 2px rgba(0, 0, 0, .4), 0 8px 24px -12px rgba(0, 0, 0, .7);
+    }
+  }
+
+  :root[data-theme="dark"] {
+    --ground:   #12161A;
+    --surface:  #191E24;
+    --sunk:     #0D1114;
+    --rule:     #2C343D;
+    --ink:      #E7EBEF;
+    --ink-soft: #C3CBD4;
+    --muted:    #96A1AC;
+    --accent:   #FF5A67;
+    --signal:   #F0913C;
+    --ok:       #3DBE95;
+    --shadow:   0 1px 2px rgba(0, 0, 0, .4), 0 8px 24px -12px rgba(0, 0, 0, .7);
+  }
+
+  body {
+    background: var(--ground);
+    color: var(--ink);
+    font-family: var(--sans);
+    font-size: 16.5px;
+    line-height: 1.85;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .page {
+    max-width: var(--wide);
+    margin: 0 auto;
+    padding: 0 1.5rem 6rem;
+    display: flex;
+    flex-direction: column;
+    gap: 4.5rem;
+  }
+
+  /* ---------- 見出し・本文 ---------- */
+
+  h1, h2, h3 { font-family: var(--serif); font-weight: 600; text-wrap: balance; line-height: 1.4; }
+
+  .measure { max-width: var(--measure); }
+
+  p { margin: 0; }
+
+  .stack { display: flex; flex-direction: column; gap: 1.15rem; }
+
+  a { color: var(--accent); }
+
+  /* ---------- ヘッダ ---------- */
+
+  .masthead {
+    display: flex;
+    flex-direction: column;
+    gap: 1.5rem;
+    padding: 3.5rem 0 0;
+  }
+
+  .mark { display: flex; align-items: center; gap: .7rem; }
+
+  .mark svg { display: block; }
+
+  .mark span {
+    font-family: var(--mono);
+    font-size: .72rem;
+    letter-spacing: .16em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+
+  h1 { font-size: clamp(2rem, 5.2vw, 3rem); margin: 0; letter-spacing: .01em; }
+
+  .lede { font-size: 1.08rem; color: var(--ink-soft); max-width: var(--measure); }
+
+  .facts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 2.5rem;
+    padding-top: 1.25rem;
+    border-top: 1px solid var(--rule);
+  }
+
+  .facts div { display: flex; flex-direction: column; gap: .1rem; padding: .4rem 0; }
+
+  .facts dt {
+    font-size: .72rem;
+    letter-spacing: .1em;
+    color: var(--muted);
+  }
+
+  .facts dd {
+    margin: 0;
+    font-family: var(--mono);
+    font-size: 1.05rem;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* ---------- セクション ---------- */
+
+  section { display: flex; flex-direction: column; gap: 1.6rem; }
+
+  .eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: .55rem;
+    font-family: var(--mono);
+    font-size: .72rem;
+    letter-spacing: .14em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+
+  .eyebrow::before {
+    content: "";
+    width: 1.75rem;
+    height: 2px;
+    background: var(--accent);
+  }
+
+  h2 { font-size: clamp(1.5rem, 3.4vw, 2rem); margin: 0; }
+
+  h3 {
+    font-size: 1.12rem;
+    margin: 0;
+    color: var(--ink);
+  }
+
+  /* ---------- 図 ---------- */
+
+  figure {
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    gap: .85rem;
+    padding: 1.5rem;
+    background: var(--surface);
+    border: 1px solid var(--rule);
+    border-radius: 3px;
+    box-shadow: var(--shadow);
+    overflow-x: auto;
+  }
+
+  figure svg { display: block; width: 100%; max-width: 100%; height: auto; min-width: 30rem; }
+
+  figcaption {
+    font-size: .86rem;
+    line-height: 1.7;
+    color: var(--muted);
+    max-width: var(--measure);
+  }
+
+  /* SVG のテーマ連動。属性では var() が使えないのでクラスで当てる */
+  .s-ink    { stroke: var(--ink); }
+  .s-soft   { stroke: var(--muted); }
+  .s-rule   { stroke: var(--rule); }
+  .s-accent { stroke: var(--accent); }
+  .s-signal { stroke: var(--signal); }
+  .s-ok     { stroke: var(--ok); }
+  .f-ink    { fill: var(--ink); }
+  .f-soft   { fill: var(--muted); }
+  .f-accent { fill: var(--accent); }
+  .f-signal { fill: var(--signal); }
+  .f-ok     { fill: var(--ok); }
+  .f-surface{ fill: var(--surface); }
+  .f-sunk   { fill: var(--sunk); }
+  .f-none   { fill: none; }
+
+  .lbl { font-family: var(--sans); font-size: 12.5px; }
+  .lbl-s { font-family: var(--sans); font-size: 11px; }
+  .num { font-family: var(--mono); font-size: 11.5px; }
+
+  /* ---------- 補足枠 ---------- */
+
+  .aside {
+    display: flex;
+    flex-direction: column;
+    gap: .6rem;
+    padding: 1.15rem 1.35rem;
+    background: var(--sunk);
+    border-left: 3px solid var(--muted);
+    border-radius: 0 3px 3px 0;
+    font-size: .93rem;
+    line-height: 1.8;
+    color: var(--ink-soft);
+    max-width: var(--measure);
+  }
+
+  .aside b { color: var(--ink); font-weight: 600; }
+
+  .aside-title {
+    font-family: var(--mono);
+    font-size: .7rem;
+    letter-spacing: .13em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+
+  /* ---------- 表 ---------- */
+
+  .table-wrap { overflow-x: auto; }
+
+  table {
+    border-collapse: collapse;
+    width: 100%;
+    min-width: 34rem;
+    font-size: .93rem;
+  }
+
+  th, td {
+    text-align: left;
+    padding: .7rem .9rem;
+    border-bottom: 1px solid var(--rule);
+    vertical-align: top;
+  }
+
+  thead th {
+    font-family: var(--mono);
+    font-size: .7rem;
+    letter-spacing: .1em;
+    text-transform: uppercase;
+    color: var(--muted);
+    font-weight: 400;
+  }
+
+  td code, .aside code, p code, li code {
+    font-family: var(--mono);
+    font-size: .86em;
+    background: var(--sunk);
+    padding: .1em .38em;
+    border-radius: 2px;
+  }
+
+  figure + .aside, .aside + .aside { margin-top: -.3rem; }
+
+  td:first-child { font-family: var(--mono); font-size: .86rem; white-space: nowrap; }
+
+  .val { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+
+  /* ---------- リスト ---------- */
+
+  ul { margin: 0; padding-left: 1.15rem; display: flex; flex-direction: column; gap: .5rem; }
+
+  li { max-width: var(--measure); }
+
+  li::marker { color: var(--muted); }
+
+  /* ---------- 問題カード ---------- */
+
+  .problems { display: flex; flex-direction: column; gap: 2.25rem; }
+
+  .problem { display: flex; flex-direction: column; gap: 1rem; }
+
+  .problem-head { display: flex; flex-direction: column; gap: .3rem; }
+
+  .tag {
+    font-family: var(--mono);
+    font-size: .7rem;
+    letter-spacing: .12em;
+    color: var(--accent);
+  }
+
+  /* ---------- フッタ ---------- */
+
+  .colophon {
+    border-top: 1px solid var(--rule);
+    padding-top: 1.5rem;
+    font-size: .88rem;
+    color: var(--muted);
+    display: flex;
+    flex-direction: column;
+    gap: .4rem;
+  }
+
+  @media (max-width: 34rem) {
+    .page { padding-inline: 1.1rem; }
+    figure { padding: 1rem; }
+  }
+
+  /* ---------- 配布用の操作 ---------- */
+
+  .actions { display: flex; gap: .5rem; margin-left: auto; }
+
+  .actions button {
+    font-family: var(--sans);
+    font-size: .78rem;
+    letter-spacing: .04em;
+    color: var(--ink-soft);
+    background: var(--surface);
+    border: 1px solid var(--rule);
+    border-radius: 3px;
+    padding: .42rem .85rem;
+    cursor: pointer;
+  }
+
+  .actions button:hover { border-color: var(--muted); color: var(--ink); }
+
+  .actions button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  /* ---------- 印刷 / PDF ---------- */
+
+  @media print {
+    /* 紙は常に白地。画面のテーマを持ち込まない */
+    :root {
+      --ground: #FFFFFF;
+      --surface: #FFFFFF;
+      --sunk: #F1F3F5;
+      --rule: #C8CFD6;
+      --ink: #111418;
+      --ink-soft: #333B44;
+      --muted: #5B646E;
+      --accent: #B4232F;
+      --signal: #A85310;
+      --ok: #0C6349;
+      --shadow: none;
+    }
+
+    /* 図の塗りを印刷にも出す */
+    * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+
+    body { font-size: 10.5pt; line-height: 1.7; }
+
+    .page { max-width: none; gap: 2.2rem; padding: 0 0 1rem; }
+
+    .actions { display: none; }
+
+    .masthead { padding-top: 0; }
+
+    h1 { font-size: 22pt; }
+    h2 { font-size: 15pt; }
+    h3 { font-size: 11.5pt; }
+
+    /* 図・補足・表がページをまたいで割れないようにする */
+    figure, .aside, .problem, .table-wrap, li { break-inside: avoid; }
+    figure { box-shadow: none; overflow-x: visible; }
+    figure svg { min-width: 0; }
+    table { min-width: 0; }
+
+    h2, h3 { break-after: avoid; }
+    section { break-inside: auto; }
+
+    /* 章の区切りで改ページ */
+    section + section { break-before: page; }
+  }
+</style>
+
+<div class="page">
+
+  <header class="masthead">
+    <div class="mark">
+      <svg width="26" height="24" viewBox="0 0 26 24" role="img" aria-label="一時停止標識">
+        <polygon points="13,22 1.5,2 24.5,2" class="f-accent"></polygon>
+      </svg>
+      <span>Prototype / 検知ロジック解説</span>
+
+      <div class="actions">
+        <button type="button" id="save-pdf">PDFで保存</button>
+        <button type="button" id="save-html">HTMLを保存</button>
+      </div>
+    </div>
+
+    <h1>スマホのGPSだけで<br>「ちゃんと止まった」を見分ける</h1>
+
+    <p class="lede">
+      自転車の一時停止マナー向上アプリの試作です。一時停止標識への接近を検知し、
+      実際に3秒間止まったらポイントを付与します。この資料では、標識をどう見つけ、
+      停止をどう判定し、避けられないGPSの誤差にどう対処したかを説明します。
+    </p>
+
+    <dl class="facts">
+      <div>
+        <dt>標識データ</dt>
+        <dd>6,926<span style="font-size:.75em"> 件</span></dd>
+      </div>
+      <div>
+        <dt>検知範囲</dt>
+        <dd>15m / ±35°</dd>
+      </div>
+      <div>
+        <dt>必要な停止</dt>
+        <dd>3.0<span style="font-size:.75em"> 秒</span></dd>
+      </div>
+      <div>
+        <dt>自動テスト</dt>
+        <dd>42<span style="font-size:.75em"> 件</span></dd>
+      </div>
+    </dl>
+  </header>
+
+  <!-- ============ 全体の流れ ============ -->
+  <section>
+    <div class="stack">
+      <span class="eyebrow">全体の流れ</span>
+      <h2>3つの関門を全部通ったときだけ加点する</h2>
+      <p class="measure">
+        アプリは1秒ごとに届く位置情報を、3つの関門に順番にかけます。
+        どれか1つでも通らなければポイントは入りません。
+        以降の章は、この図の各関門を順に説明していきます。
+      </p>
+    </div>
+
+    <figure>
+      <svg viewBox="0 0 920 250" role="img"
+           aria-label="GPSの位置情報が、標識の近くか、正しい向きか、止まったか、の3つの関門を通ってポイント付与に至る流れ図">
+        <defs>
+          <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5"
+                  markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M0,0 L10,5 L0,10 z" class="f-ink"></path>
+          </marker>
+          <marker id="ar-x" viewBox="0 0 10 10" refX="9" refY="5"
+                  markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M0,0 L10,5 L0,10 z" class="f-soft"></path>
+          </marker>
+          <marker id="ar-ok" viewBox="0 0 10 10" refX="9" refY="5"
+                  markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M0,0 L10,5 L0,10 z" class="f-ok"></path>
+          </marker>
+        </defs>
+
+        <!-- 入力 -->
+        <rect x="8" y="62" width="118" height="56" rx="3" class="f-surface s-ink" stroke-width="1.5"></rect>
+        <text x="67" y="84" text-anchor="middle" class="lbl f-ink">GPSの位置</text>
+        <text x="67" y="102" text-anchor="middle" class="num f-soft">毎秒1回</text>
+
+        <!-- 関門1 -->
+        <rect x="182" y="52" width="140" height="76" rx="3" class="f-surface s-ink" stroke-width="1.5"></rect>
+        <text x="252" y="78" text-anchor="middle" class="num f-accent">関門 1</text>
+        <text x="252" y="98" text-anchor="middle" class="lbl f-ink">標識の近くか</text>
+        <text x="252" y="116" text-anchor="middle" class="num f-soft">15m / ±35°</text>
+
+        <!-- 関門2 -->
+        <rect x="378" y="52" width="140" height="76" rx="3" class="f-surface s-ink" stroke-width="1.5"></rect>
+        <text x="448" y="78" text-anchor="middle" class="num f-accent">関門 2</text>
+        <text x="448" y="98" text-anchor="middle" class="lbl f-ink">正しい向きか</text>
+        <text x="448" y="116" text-anchor="middle" class="num f-soft">3m 以上接近</text>
+
+        <!-- 関門3 -->
+        <rect x="574" y="52" width="140" height="76" rx="3" class="f-surface s-ink" stroke-width="1.5"></rect>
+        <text x="644" y="78" text-anchor="middle" class="num f-accent">関門 3</text>
+        <text x="644" y="98" text-anchor="middle" class="lbl f-ink">止まったか</text>
+        <text x="644" y="116" text-anchor="middle" class="num f-soft">3秒 継続</text>
+
+        <!-- 加点 -->
+        <rect x="770" y="62" width="142" height="56" rx="3" class="f-surface s-ok" stroke-width="2"></rect>
+        <text x="841" y="84" text-anchor="middle" class="lbl f-ok">ポイント付与</text>
+        <text x="841" y="102" text-anchor="middle" class="num f-soft">10 pt</text>
+
+        <!-- 直列の矢印 -->
+        <line x1="126" y1="90" x2="176" y2="90" class="s-ink" stroke-width="1.5" marker-end="url(#ar)"></line>
+        <line x1="322" y1="90" x2="372" y2="90" class="s-ink" stroke-width="1.5" marker-end="url(#ar)"></line>
+        <line x1="518" y1="90" x2="568" y2="90" class="s-ink" stroke-width="1.5" marker-end="url(#ar)"></line>
+        <line x1="714" y1="90" x2="764" y2="90" class="s-ok" stroke-width="2" marker-end="url(#ar-ok)"></line>
+
+        <!-- 却下の分岐 -->
+        <line x1="252" y1="128" x2="252" y2="186" class="s-soft" stroke-width="1.2"
+              stroke-dasharray="4 4" marker-end="url(#ar-x)"></line>
+        <line x1="448" y1="128" x2="448" y2="186" class="s-soft" stroke-width="1.2"
+              stroke-dasharray="4 4" marker-end="url(#ar-x)"></line>
+        <line x1="644" y1="128" x2="644" y2="186" class="s-soft" stroke-width="1.2"
+              stroke-dasharray="4 4" marker-end="url(#ar-x)"></line>
+
+        <text x="252" y="206" text-anchor="middle" class="lbl-s f-soft">通り過ぎただけ</text>
+        <text x="448" y="206" text-anchor="middle" class="lbl-s f-soft">逆走・別の道</text>
+        <text x="644" y="206" text-anchor="middle" class="lbl-s f-soft">徐行しただけ</text>
+        <text x="448" y="232" text-anchor="middle" class="num f-soft">— 加点しない —</text>
+      </svg>
+      <figcaption>
+        関門は直列。1つでも落ちればポイントは入らず、下の点線が示すように「惜しい」ケースは静かに切り捨てられる。
+        関門2と3は、この試作で最も手間をかけた部分。
+      </figcaption>
+    </figure>
+  </section>
+
+  <!-- ============ 標識をさがす ============ -->
+  <section>
+    <div class="stack">
+      <span class="eyebrow">関門 1 — 標識をさがす</span>
+      <h2>標識には「向き」がある</h2>
+      <p class="measure">
+        使っているのは福岡県警が公開している交通規制情報です。福岡市西区だけで
+        <span class="val">6,926</span> 件の一時停止標識が入っています。
+        1件につき座標が<b>2つ</b>入っています。<b>① 方向座標</b> と <b>② 標識の位置</b> です。
+      </p>
+      <p class="measure">
+        <b>その標識が適用される進行方向は、① から ② へ結んだベクトルです。</b>
+        つまり ① の方向座標は、ライダーが走ってくる側（上流）に置かれています。
+        この向きで近づいてくる人だけが、その標識に従うべき対象です。
+      </p>
+    </div>
+
+    <figure>
+      <svg viewBox="0 0 720 250" role="img"
+           aria-label="方向座標から標識の位置へ向かうベクトルが、その標識が適用される進行方向であることを示す図">
+        <defs>
+          <marker id="ar2" viewBox="0 0 10 10" refX="9" refY="5"
+                  markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+            <path d="M0,0 L10,5 L0,10 z" class="f-accent"></path>
+          </marker>
+          <marker id="ar2b" viewBox="0 0 10 10" refX="9" refY="5"
+                  markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+            <path d="M0,0 L10,5 L0,10 z" class="f-signal"></path>
+          </marker>
+        </defs>
+
+        <!-- 道路 -->
+        <rect x="40" y="86" width="640" height="52" class="f-sunk"></rect>
+        <line x1="40" y1="112" x2="680" y2="112" class="s-rule" stroke-width="1.5" stroke-dasharray="14 12"></line>
+
+        <!-- ② 標識 -->
+        <polygon points="470,60 460,44 480,44" class="f-accent"></polygon>
+        <line x1="470" y1="60" x2="470" y2="86" class="s-ink" stroke-width="2"></line>
+        <circle cx="470" cy="112" r="5.5" class="f-accent"></circle>
+        <text x="470" y="32" text-anchor="middle" class="lbl f-ink">② 標識の位置</text>
+
+        <!-- ① 方向座標 -->
+        <circle cx="330" cy="112" r="5" class="f-surface s-accent" stroke-width="2.5"></circle>
+        <text x="330" y="164" text-anchor="middle" class="lbl f-accent">① 方向座標</text>
+        <text x="330" y="181" text-anchor="middle" class="lbl-s f-soft">ライダーが走ってくる側</text>
+
+        <!-- ①→② のベクトル（この図の主役） -->
+        <line x1="338" y1="112" x2="460" y2="112" class="s-accent" stroke-width="3"
+              marker-end="url(#ar2)"></line>
+        <text x="399" y="102" text-anchor="middle" class="lbl f-accent">適用される進行方向</text>
+        <text x="399" y="132" text-anchor="middle" class="num f-soft">5.006 m</text>
+
+        <!-- ライダー -->
+        <circle cx="140" cy="112" r="8" class="f-signal"></circle>
+        <line x1="158" y1="112" x2="250" y2="112" class="s-signal" stroke-width="2.5"
+              marker-end="url(#ar2b)"></line>
+        <text x="140" y="76" text-anchor="middle" class="lbl f-signal">ライダー</text>
+        <text x="204" y="164" text-anchor="middle" class="lbl-s f-soft">同じ向きに走ってくる</text>
+
+        <text x="360" y="226" text-anchor="middle" class="lbl f-ink">
+          ① → ② のベクトル ＝ その標識が適用される進行方向
+        </text>
+      </svg>
+      <figcaption>
+        ① は標識から きっかり 5.006m 離れた、向きだけを表す点。
+        ① と ② を取り違えるとベクトルが反転し、判定の意味は正反対になる。
+      </figcaption>
+    </figure>
+
+    <div class="stack">
+      <h3>そう言える根拠 — データで確かめた</h3>
+      <p class="measure">
+        元データの仕様書には、① がどちら側に置かれるのか明記がありませんでした。
+        そこで西区の全件を統計的に検定しています。交差点ごとに標識をまとめ、
+        ① が交差点の中心に対して内向きか外向きかを数えた結果です。
+      </p>
+    </div>
+
+    <div class="aside">
+      <span class="aside-title">検定結果</span>
+      <p>
+        ① は交差点の中心から<b>外向きが 92.6%</b>（3,422 / 3,696件）。
+        「② → 交差点中心」との角度差は<b>中央値 172.9°</b>で、ほぼ真逆を向いていました。
+        オフセットは全件きっかり 5.006m、方位は10度刻み。
+        ① が上流（ライダーが走ってくる側）に置かれていることが裏づけられます。
+      </p>
+      <p>
+        ここを逆に実装するとベクトルが 180° 反転し、
+        <b>標識を通過したあとにしか反応しません</b>。
+        走行前に警告するアプリとしては致命的なので、この向きは
+        <code>test/cone_detector_test.dart</code> でテストに固定してあります。
+      </p>
+    </div>
+
+    <div class="stack">
+      <h3>なぜ円ではなく扇形なのか</h3>
+      <p class="measure">
+        一時停止標識は、同じ交差点に<span class="val">17m</span>前後の間隔で対になって立っています。
+        向かい合う2方向ぶんの標識です。単純に「半径15m以内」で判定すると、
+        <b>対向車線の標識にも反応してしまいます</b>。方向を使って扇形に絞ることで、
+        自分が従うべき1本だけを選び出します。
+      </p>
+    </div>
+
+    <figure>
+      <svg viewBox="0 0 720 330" role="img"
+           aria-label="17メートル間隔で向かい合う2つの標識が、それぞれ反対向きの扇形の判定領域を持ち、北へ走るライダーは南側の標識にだけ反応する図">
+        <defs>
+          <marker id="ar3" viewBox="0 0 10 10" refX="9" refY="5"
+                  markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+            <path d="M0,0 L10,5 L0,10 z" class="f-signal"></path>
+          </marker>
+        </defs>
+
+        <!-- 道路（縦） -->
+        <rect x="300" y="10" width="120" height="310" class="f-sunk"></rect>
+        <line x1="360" y1="10" x2="360" y2="320" class="s-rule" stroke-width="1.5" stroke-dasharray="14 12"></line>
+
+        <!-- 南側標識のコーン（上流＝南に開く／有効） -->
+        <path d="M360,205 L268,300 A130,130 0 0,0 452,300 Z" class="f-signal s-signal"
+              stroke-width="2" fill-opacity=".16"></path>
+
+        <!-- 北側標識のコーン（上流＝北に開く／今回は対象外） -->
+        <path d="M360,120 L452,25 A130,130 0 0,0 268,25 Z" class="f-none s-rule"
+              stroke-width="1.5" stroke-dasharray="5 5"></path>
+
+        <!-- 標識2つ -->
+        <circle cx="360" cy="120" r="6" class="f-soft"></circle>
+        <text x="376" y="112" class="lbl f-soft">北側の標識</text>
+        <text x="376" y="130" class="lbl-s f-soft">南へ走る人むけ／対象外</text>
+
+        <circle cx="360" cy="205" r="6" class="f-accent"></circle>
+        <text x="376" y="200" class="lbl f-accent">南側の標識</text>
+        <text x="376" y="218" class="lbl-s f-soft">北へ走る人むけ／これが有効</text>
+
+        <!-- 17m -->
+        <line x1="330" y1="120" x2="330" y2="205" class="s-ink" stroke-width="1"></line>
+        <line x1="324" y1="120" x2="336" y2="120" class="s-ink" stroke-width="1"></line>
+        <line x1="324" y1="205" x2="336" y2="205" class="s-ink" stroke-width="1"></line>
+        <text x="322" y="167" text-anchor="end" class="num f-ink">17 m</text>
+
+        <!-- ライダー -->
+        <circle cx="360" cy="286" r="8" class="f-signal"></circle>
+        <line x1="360" y1="272" x2="360" y2="238" class="s-signal" stroke-width="2.5" marker-end="url(#ar3)"></line>
+        <text x="348" y="306" text-anchor="end" class="lbl f-signal">ライダー</text>
+
+        <!-- 15m 半径の注記 -->
+        <text x="180" y="272" text-anchor="middle" class="num f-signal">半径 15m / ±35°</text>
+        <text x="180" y="290" text-anchor="middle" class="lbl-s f-soft">この中に入ると反応する</text>
+      </svg>
+      <figcaption>
+        2つの標識は同じ場所にあるが、扇形は互いに反対を向く。北へ走るライダーは南側の標識の扇形にだけ入るため、
+        従うべき1本が自動的に決まる。点線の扇形（北側の標識）には、いま反応しない。
+      </figcaption>
+    </figure>
+
+    <div class="aside">
+      <span class="aside-title">補足 — 6,926件を毎秒調べる工夫</span>
+      <p>
+        全件との距離を毎回計算すると、県全体版（<span class="val">60,215</span>件）に差し替えたときに間に合いません。
+        そこで緯度経度を 1/1000度（約 111m × 93m）に丸めた格子で、あらかじめ標識を仕分けています。
+        判定時は自分がいるマスとその周囲8マス、計9マスぶんだけを調べれば済みます。
+      </p>
+    </div>
+  </section>
+
+  <!-- ============ 停止判定 ============ -->
+  <section>
+    <div class="stack">
+      <span class="eyebrow">関門 3 — 止まったことを確かめる</span>
+      <h2>速度を主、揺れを従にして、3秒待つ</h2>
+      <p class="measure">
+        「止まった」の判定には2つの材料を使い、<b>両方を満たす状態が3秒続いたら</b>成功とします。
+        途中で1回でも崩れたら、カウントは最初からやり直しです。
+      </p>
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>役割</th><th>材料</th><th>条件</th><th>なぜそうしたか</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>主判定</td>
+            <td>GPSの速度</td>
+            <td class="val">≤ 0.5 m/s</td>
+            <td>位置の差分からは計算しない。静止していてもGPSの位置はふらつくので、差分だと速度が出てしまう。</td>
+          </tr>
+          <tr>
+            <td>補助判定</td>
+            <td>加速度の分散</td>
+            <td class="val">≤ 0.15</td>
+            <td>直近2秒の揺れの大きさ。静止時は 0.01〜0.05、走行時は 0.5 以上になる。</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <figure>
+      <svg viewBox="0 0 760 300" role="img"
+           aria-label="速度が閾値を下回ると3秒カウントが始まり、途中で速度が上がるとカウントが0に戻り、再び下回ってから3秒続いて成功する時系列図">
+        <!-- 速度レーン -->
+        <text x="8" y="34" class="lbl-s f-soft">速度</text>
+        <line x1="70" y1="100" x2="740" y2="100" class="s-rule" stroke-width="1"></line>
+        <line x1="70" y1="20" x2="70" y2="100" class="s-rule" stroke-width="1"></line>
+
+        <!-- しきい値線 -->
+        <line x1="70" y1="82" x2="700" y2="82" class="s-accent" stroke-width="1.2" stroke-dasharray="5 4"></line>
+        <text x="708" y="86" class="num f-accent">0.5 m/s</text>
+        <text x="708" y="102" class="lbl-s f-soft">これ以下なら停止</text>
+
+        <!-- 速度の折れ線 -->
+        <polyline class="f-none s-ink" stroke-width="2"
+          points="70,32 140,38 190,72 240,92 330,93 360,60 400,90 520,92 700,93"></polyline>
+
+        <!-- 3秒カウントのレーン -->
+        <text x="8" y="176" class="lbl-s f-soft">3秒</text>
+        <text x="8" y="192" class="lbl-s f-soft">カウント</text>
+        <line x1="70" y1="210" x2="740" y2="210" class="s-rule" stroke-width="1"></line>
+
+        <!-- 1回目：途中でリセット -->
+        <rect x="240" y="168" width="110" height="42" rx="2" class="f-signal" fill-opacity=".22"></rect>
+        <line x1="240" y1="210" x2="350" y2="168" class="s-signal" stroke-width="2"></line>
+        <line x1="350" y1="160" x2="350" y2="218" class="s-accent" stroke-width="2"></line>
+        <text x="352" y="152" class="lbl-s f-accent">崩れた → 0 に戻す</text>
+
+        <!-- 2回目：達成 -->
+        <rect x="400" y="168" width="160" height="42" rx="2" class="f-ok" fill-opacity=".2"></rect>
+        <line x1="400" y1="210" x2="560" y2="168" class="s-ok" stroke-width="2"></line>
+        <circle cx="560" cy="168" r="5" class="f-ok"></circle>
+        <text x="572" y="164" class="lbl f-ok">停止成功</text>
+
+        <!-- 3秒の幅 -->
+        <line x1="400" y1="234" x2="560" y2="234" class="s-ink" stroke-width="1"></line>
+        <line x1="400" y1="228" x2="400" y2="240" class="s-ink" stroke-width="1"></line>
+        <line x1="560" y1="228" x2="560" y2="240" class="s-ink" stroke-width="1"></line>
+        <text x="480" y="254" text-anchor="middle" class="num f-ink">3.0 秒</text>
+
+        <!-- 時間軸 -->
+        <text x="70" y="284" class="lbl-s f-soft">減速しはじめる</text>
+        <text x="360" y="284" text-anchor="middle" class="lbl-s f-soft">少し動いた</text>
+        <text x="700" y="284" text-anchor="end" class="lbl-s f-soft">時間 →</text>
+      </svg>
+      <figcaption>
+        カウントは累積ではなく連続。ひと呼吸ぶん足が出て速度が戻ると、それまでの分は捨てられる。
+        「完全に止まる」を求めるための設計。
+      </figcaption>
+    </figure>
+
+    <div class="aside">
+      <span class="aside-title">つまずいた点 — iOSは「速度不明」を -1 で返す</span>
+      <p>
+        iOSは速度が取得できないとき <code>-1</code> を返します。素直に「0.5以下なら停止」と書くと
+        <b>-1 も条件を満たしてしまい、走行中に加点されます</b>。
+        速度が 0 以上であることを必ず確認しています。
+      </p>
+      <p>
+        加速度も同様に注意が要ります。重力を除いていない生の値は常に 9.8 を含むため、
+        <b>端末を傾けただけで分散が動きます</b>。これでは「揺れ」ではなく「姿勢の変化」を測ることになるので、
+        重力を除去済みの値を使っています。
+      </p>
+    </div>
+  </section>
+
+  <!-- ============ 誤差との戦い ============ -->
+  <section>
+    <div class="stack">
+      <span class="eyebrow">関門 2 と 3 の裏側</span>
+      <h2>GPSは、止まっていても揺れている</h2>
+      <p class="measure">
+        ここからがこの試作で最も手間をかけた部分です。
+        スマホのGPSは静止していても数メートル揺れ続けます。
+        素直に実装すると、この揺れがそのまま判定を壊します。実際に踏んだ4つの問題と対処です。
+      </p>
+    </div>
+
+    <div class="problems">
+
+      <!-- 問題A -->
+      <div class="problem">
+        <div class="problem-head">
+          <span class="tag">問題 A</span>
+          <h3>境界ちょうどで止まると、判定が反転し続ける</h3>
+        </div>
+        <p class="measure">
+          標識から 14.8m の位置で止まったとします。GPSが ±2m 揺れると、
+          測定される距離は 13m と 16m を行き来します。
+          「15m以内なら中」という1本のしきい値だと、実際には1ミリも動いていないのに
+          <b>中と外を高速で往復し、3秒カウントが永久に成立しません</b>。
+        </p>
+
+        <figure>
+          <svg viewBox="0 0 790 300" role="img"
+             aria-label="単一しきい値では距離の揺れが判定を何度も反転させるのに対し、進入15メートル退出20メートルの二重しきい値では判定が中のまま安定することを並べた比較図">
+            <!-- 左：単一しきい値 -->
+            <text x="20" y="24" class="lbl f-ink">しきい値が1本だと</text>
+            <line x1="20" y1="200" x2="300" y2="200" class="s-rule" stroke-width="1"></line>
+            <line x1="20" y1="44" x2="20" y2="200" class="s-rule" stroke-width="1"></line>
+
+            <line x1="20" y1="120" x2="300" y2="120" class="s-accent" stroke-width="1.4" stroke-dasharray="5 4"></line>
+            <text x="307" y="124" class="num f-accent">15 m</text>
+
+            <polyline class="f-none s-ink" stroke-width="2"
+              points="30,132 65,104 100,138 135,100 170,136 205,106 240,134 275,108 295,124"></polyline>
+
+            <!-- 反転マーク -->
+            <circle cx="47" cy="120" r="3.5" class="f-accent"></circle>
+            <circle cx="82" cy="120" r="3.5" class="f-accent"></circle>
+            <circle cx="117" cy="120" r="3.5" class="f-accent"></circle>
+            <circle cx="152" cy="120" r="3.5" class="f-accent"></circle>
+            <circle cx="187" cy="120" r="3.5" class="f-accent"></circle>
+            <circle cx="222" cy="120" r="3.5" class="f-accent"></circle>
+            <circle cx="257" cy="120" r="3.5" class="f-accent"></circle>
+            <circle cx="286" cy="120" r="3.5" class="f-accent"></circle>
+
+            <text x="160" y="232" text-anchor="middle" class="lbl-s f-accent">中・外・中・外… 8回反転</text>
+            <text x="160" y="254" text-anchor="middle" class="lbl-s f-soft">そのたびに3秒カウントが 0 に戻る</text>
+
+            <!-- 右：二重しきい値 -->
+            <text x="430" y="24" class="lbl f-ink">しきい値を2本にすると</text>
+            <line x1="430" y1="200" x2="710" y2="200" class="s-rule" stroke-width="1"></line>
+            <line x1="430" y1="44" x2="430" y2="200" class="s-rule" stroke-width="1"></line>
+
+            <!-- 緩衝地帯 -->
+            <rect x="430" y="86" width="280" height="34" class="f-ok" fill-opacity=".12"></rect>
+            <line x1="430" y1="120" x2="710" y2="120" class="s-soft" stroke-width="1.2" stroke-dasharray="5 4"></line>
+            <line x1="430" y1="86" x2="710" y2="86" class="s-ok" stroke-width="1.4" stroke-dasharray="5 4"></line>
+            <text x="717" y="90" class="num f-ok">出 20 m</text>
+            <text x="717" y="124" class="num f-soft">入 15 m</text>
+            <text x="570" y="78" text-anchor="middle" class="lbl-s f-ok">緩衝地帯（直前の状態を保つ）</text>
+
+            <polyline class="f-none s-ink" stroke-width="2"
+              points="440,132 475,104 510,138 545,100 580,136 615,106 650,134 685,108 705,124"></polyline>
+
+            <text x="570" y="232" text-anchor="middle" class="lbl-s f-ok">ずっと「中」のまま</text>
+            <text x="570" y="254" text-anchor="middle" class="lbl-s f-soft">3秒カウントが素直に進む</text>
+          </svg>
+          <figcaption>
+            同じ揺れ方のデータを、1本のしきい値（左）と2本のしきい値（右）で判定したときの違い。
+            一度「中」に入ったら、はっきり離れる 20m を超えるまで「中」のまま扱う。
+          </figcaption>
+        </figure>
+
+        <div class="aside">
+          <span class="aside-title">対処 — ヒステリシス</span>
+          <p>
+            <b>入るのは厳しく、出るのは緩く。</b> 進入は 15m / ±35°、退出は 20m / ±50°。
+            エアコンのサーモスタットと同じ考え方です。26℃で冷房を入れて26℃で切ると境界で入切を繰り返して壊れるので、
+            「26℃で入れて25℃で切る」と差をつけます。角度にも同じ処置が要ります。
+            標識のすぐ近くでは、数メートルの位置ブレが方位を大きく動かすためです。
+          </p>
+        </div>
+      </div>
+
+      <!-- 問題B -->
+      <div class="problem">
+        <div class="problem-head">
+          <span class="tag">問題 B</span>
+          <h3>ときどき、位置が数十メートル吹き飛ぶ</h3>
+        </div>
+        <p class="measure">
+          常時の細かい揺れとは別に、GPSは時々大きく外れた値を返します。
+          20m の緩衝地帯を用意しても、50m 飛ぶ1発には勝てません。
+          そこで<b>緩い判定からも外れてから、さらに3秒の猶予</b>を置きました。
+          その間に戻ってくれば、何事もなかったことにします。
+        </p>
+        <div class="aside">
+          <span class="aside-title">2つの対処は役割が違う</span>
+          <p>
+            <b>二重のしきい値</b>は、常時ある細かい揺れに効きます。境界を「粘っこく」する処置です。<br>
+            <b>3秒の猶予</b>は、たまに来る大きな飛びに効きます。一発の外れ値で判定を落とさない処置です。<br>
+            どちらか片方では隙間ができるため、両方入れています。
+          </p>
+        </div>
+      </div>
+
+      <!-- 問題C -->
+      <div class="problem">
+        <div class="problem-head">
+          <span class="tag">問題 C</span>
+          <h3>逆走してきた人にもポイントが入ってしまう</h3>
+        </div>
+        <p class="measure">
+          扇形はあくまで<b>「その場所にいるか」の判定</b>で、「どちらへ進んでいるか」は見ていません。
+          逆走してきた人は標識を通過したあと、同じ扇形の領域に入ります。
+          そこで止まれば、今までの実装ではポイントが入っていました。
+        </p>
+        <p class="measure">
+          進行方位を使う手もありますが、<b>停止中の進行方位は意味を持ちません</b>
+          （iOSは取得できないと -1 を返し、低速では値が暴れます）。
+          そこで方位を使わず、<b>標識までの距離が縮んだかどうか</b>で見分けることにしました。
+        </p>
+
+        <figure>
+          <svg viewBox="0 0 720 280" role="img"
+             aria-label="標識までの距離の推移。正しい向きのライダーは15メートルから3メートルへ減少し、逆走のライダーは1メートルから15メートルへ増加する折れ線グラフ">
+            <defs>
+              <marker id="ar4" viewBox="0 0 10 10" refX="9" refY="5"
+                      markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M0,0 L10,5 L0,10 z" class="f-soft"></path>
+              </marker>
+            </defs>
+
+            <!-- 軸 -->
+            <line x1="72" y1="30" x2="72" y2="220" class="s-rule" stroke-width="1"></line>
+            <line x1="72" y1="220" x2="660" y2="220" class="s-rule" stroke-width="1" marker-end="url(#ar4)"></line>
+            <text x="60" y="36" text-anchor="end" class="num f-soft">15m</text>
+            <text x="60" y="224" text-anchor="end" class="num f-soft">0m</text>
+            <text x="72" y="18" class="lbl-s f-soft">↑ 標識までの距離</text>
+            <text x="366" y="252" text-anchor="middle" class="lbl-s f-soft">コーンに入ってからの時間 →</text>
+
+            <!-- 正走：下降 -->
+            <polyline class="f-none s-ok" stroke-width="2.5"
+              points="100,34 180,68 260,96 340,124 420,150 500,166 580,170"></polyline>
+            <circle cx="580" cy="170" r="5" class="f-ok"></circle>
+            <text x="596" y="166" class="lbl f-ok">正走</text>
+            <text x="596" y="184" class="lbl-s f-soft">縮んだ → 有効</text>
+
+            <!-- 逆走：上昇 -->
+            <polyline class="f-none s-soft" stroke-width="2.5" stroke-dasharray="6 4"
+              points="100,208 180,190 260,160 340,130 420,100 500,68 580,42"></polyline>
+            <circle cx="580" cy="42" r="5" class="f-soft"></circle>
+            <text x="596" y="38" class="lbl f-soft">逆走</text>
+            <text x="596" y="56" class="lbl-s f-soft">伸びた → 対象外</text>
+
+            <!-- 3m マージン -->
+            <line x1="92" y1="34" x2="92" y2="72" class="s-accent" stroke-width="2"></line>
+            <line x1="86" y1="34" x2="98" y2="34" class="s-accent" stroke-width="2"></line>
+            <line x1="86" y1="72" x2="98" y2="72" class="s-accent" stroke-width="2"></line>
+            <text x="104" y="58" class="num f-accent">3m</text>
+            <text x="112" y="122" class="lbl-s f-accent">3m 以上 縮んだら</text>
+            <text x="112" y="140" class="lbl-s f-soft">「正しい向きで来た」と判断する</text>
+          </svg>
+          <figcaption>
+            判定の基準は「進入時の距離」ではなく「その訪問で観測した最大距離」。
+            自転車の速度とGPSの更新間隔（1秒）の都合で、扇形に入って最初の1点がすでに標識寄りのことがあるため。
+          </figcaption>
+        </figure>
+
+        <div class="aside">
+          <span class="aside-title">逆走と判断したときの見せ方</span>
+          <p>
+            振動も音も出しません。地図上では、その標識を<b>灰色に落として「対象外」</b>だと示します。
+            警告を出すと、正しく走っている人が誤検知で叱られたときの体験が悪くなるため、
+            静かに無視する方を選びました。
+          </p>
+        </div>
+      </div>
+
+      <!-- 問題D -->
+      <div class="problem">
+        <div class="problem-head">
+          <span class="tag">問題 D</span>
+          <h3>自分の振動が、自分の判定を壊す</h3>
+        </div>
+        <p class="measure">
+          ポケットの中でも気づけるように、標識に近づいたら 1.2秒おきに強く振動させています。
+          ところがこの振動で端末が揺れ、<b>加速度の分散がしきい値を大きく超えます</b>。
+          結果、止まっているのに「止まっていない」と判定され、3秒カウントが永久に始まりません。
+          分散は直近2秒を見ているので、振動を止めても最大2秒は尾を引きます。
+        </p>
+        <div class="aside">
+          <span class="aside-title">対処</span>
+          <p>
+            <b>振動を鳴らした瞬間に、加速度の記録を捨てます。</b>
+            自分で起こした揺れなので、判定材料としては無効です。
+            記録が足りなくなると補助判定は「通過」扱いになり、主判定であるGPSの速度がそのまま効きます。
+            補助を捨てても判定の骨格は崩れない設計にしてあったことが効きました。
+          </p>
+        </div>
+      </div>
+
+    </div>
+
+    <div class="aside">
+      <span class="aside-title">そのほかの防御</span>
+      <p>
+        <b>精度の悪い位置は捨てる。</b> 水平精度が 30m を超える位置情報は最初から使いません。<br>
+        <b>古い位置では判定を進めない。</b> 最後の更新から 5秒 を過ぎたら停止カウントを止めます。
+        画面表示のため 0.1秒ごとに判定を回しているので、これがないと
+        古い位置のまま「停止継続中」と誤判定します。<br>
+        <b>位置更新の間引きは禁止。</b> 「◯m動いたら通知」という設定を使うと、
+        止まっている間は更新が来なくなり、3秒の判定が永久に成立しません。
+      </p>
+    </div>
+  </section>
+
+  <!-- ============ 伝え方 ============ -->
+  <section>
+    <div class="stack">
+      <span class="eyebrow">使う人への伝え方</span>
+      <h2>ポケットの中にいる相手に、どう知らせるか</h2>
+      <p class="measure">
+        自転車で使う以上、画面は見られません。振動と音だけが頼りです。
+      </p>
+      <ul>
+        <li>
+          <b>標識に近づいたら振動</b>。iPhone の繊細な触覚フィードバックは手に持っていないと気づけないため、
+          通知と同じ強さの振動を 1.2秒おきに繰り返します。止まれたら止めます。
+        </li>
+        <li>
+          <b>音は成功したときだけ</b>。近づいた時点でも鳴らすと、走行中ずっとうるさくなります。
+          iPhone の消音スイッチを入れていても鳴るように設定してあります。
+        </li>
+        <li>
+          <b>画面の自動ロックを抑止</b>。iOS は画面が消えるとアプリを止めてしまい、
+          GPSも判定も振動も全部停止します。ポケットに入れて走る前提なので、これを抑えています。
+          そのぶん電池は消耗します。
+        </li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- ============ 作りの全体像 ============ -->
+  <section>
+    <div class="stack">
+      <span class="eyebrow">作りの全体像</span>
+      <h2>実機を走らせずにデモできる構造</h2>
+      <p class="measure">
+        位置情報の供給元を差し替え可能にしてあります。
+        録画したルートを再生する「シミュレータ」に切り替えれば、
+        接近から加点までの一連の流れが机の上で再現できます。実地に出られない日の開発と、発表デモの保険を兼ねています。
+      </p>
+    </div>
+
+    <figure>
+      <svg viewBox="0 0 800 300" role="img"
+           aria-label="GPSとシミュレータが共通のインターフェースで差し替え可能になっており、判定の中心から扇形追跡・接近判定・停止判定・振動と音の各部品へつながる構成図">
+        <defs>
+          <marker id="ar5" viewBox="0 0 10 10" refX="9" refY="5"
+                  markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M0,0 L10,5 L0,10 z" class="f-ink"></path>
+          </marker>
+        </defs>
+
+        <!-- 供給元 -->
+        <rect x="10" y="60" width="150" height="120" rx="3" class="f-none s-rule"
+              stroke-width="1.5" stroke-dasharray="5 4"></rect>
+        <text x="85" y="50" text-anchor="middle" class="lbl-s f-soft">差し替え可能</text>
+
+        <rect x="26" y="78" width="118" height="40" rx="3" class="f-surface s-ink" stroke-width="1.5"></rect>
+        <text x="85" y="103" text-anchor="middle" class="lbl f-ink">実機のGPS</text>
+
+        <rect x="26" y="128" width="118" height="40" rx="3" class="f-surface s-signal" stroke-width="1.5"></rect>
+        <text x="85" y="146" text-anchor="middle" class="lbl f-signal">シミュレータ</text>
+        <text x="85" y="161" text-anchor="middle" class="lbl-s f-soft">録画ルート再生</text>
+
+        <!-- 中心 -->
+        <rect x="256" y="88" width="150" height="64" rx="3" class="f-surface s-accent" stroke-width="2"></rect>
+        <text x="331" y="114" text-anchor="middle" class="lbl f-ink">判定の中心</text>
+        <text x="331" y="133" text-anchor="middle" class="lbl-s f-soft">0.1秒ごとに評価</text>
+
+        <line x1="160" y1="120" x2="250" y2="120" class="s-ink" stroke-width="1.5" marker-end="url(#ar5)"></line>
+        <text x="205" y="110" text-anchor="middle" class="lbl-s f-soft">位置</text>
+
+        <!-- 部品 -->
+        <rect x="500" y="14" width="180" height="44" rx="3" class="f-surface s-ink" stroke-width="1.2"></rect>
+        <text x="590" y="41" text-anchor="middle" class="lbl f-ink">扇形の出入り追跡</text>
+
+        <rect x="500" y="72" width="180" height="44" rx="3" class="f-surface s-ink" stroke-width="1.2"></rect>
+        <text x="590" y="99" text-anchor="middle" class="lbl f-ink">接近したかの判定</text>
+
+        <rect x="500" y="130" width="180" height="44" rx="3" class="f-surface s-ink" stroke-width="1.2"></rect>
+        <text x="590" y="157" text-anchor="middle" class="lbl f-ink">停止したかの判定</text>
+
+        <rect x="500" y="188" width="180" height="44" rx="3" class="f-surface s-ink" stroke-width="1.2"></rect>
+        <text x="590" y="215" text-anchor="middle" class="lbl f-ink">振動と音</text>
+
+        <line x1="406" y1="112" x2="494" y2="40" class="s-ink" stroke-width="1.2" marker-end="url(#ar5)"></line>
+        <line x1="406" y1="116" x2="494" y2="96" class="s-ink" stroke-width="1.2" marker-end="url(#ar5)"></line>
+        <line x1="406" y1="124" x2="494" y2="150" class="s-ink" stroke-width="1.2" marker-end="url(#ar5)"></line>
+        <line x1="406" y1="130" x2="494" y2="208" class="s-ink" stroke-width="1.2" marker-end="url(#ar5)"></line>
+
+        <!-- 振動が停止判定に干渉するので、記録を捨てる経路 -->
+        <path d="M684,204 C736,200 736,162 686,155" class="f-none s-accent"
+              stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#ar5)"></path>
+        <text x="590" y="258" text-anchor="middle" class="lbl-s f-accent">鳴らしたら、加速度の記録を捨てる</text>
+        <text x="590" y="276" text-anchor="middle" class="lbl-s f-soft">自分の揺れで「止まっていない」と誤判定しないため</text>
+
+        <!-- 設定 -->
+        <rect x="256" y="14" width="150" height="44" rx="3" class="f-none s-rule" stroke-width="1.5"></rect>
+        <text x="331" y="33" text-anchor="middle" class="lbl f-soft">調整値 22項目</text>
+        <text x="331" y="49" text-anchor="middle" class="lbl-s f-soft">1ファイルに集約</text>
+        <line x1="331" y1="58" x2="331" y2="82" class="s-rule" stroke-width="1.2" stroke-dasharray="3 3"></line>
+      </svg>
+      <figcaption>
+        調整するしきい値はすべて1つのファイルに集めてある。実地テストで値を変えたくなったとき、
+        探し回らずに済む。赤い破線は、問題Dへの対処として入れた戻りの経路。
+      </figcaption>
+    </figure>
+  </section>
+
+  <!-- ============ スコープ ============ -->
+  <section>
+    <div class="stack">
+      <span class="eyebrow">この試作でやっていないこと</span>
+      <h2>正直な現在地</h2>
+      <ul>
+        <li><b>バックグラウンド動作は未対応。</b> 画面を消すと止まります。今は自動ロックを抑止して回避しています。</li>
+        <li><b>ユーザー認証とサーバー連携はなし。</b> ポイントは端末の中だけ、アプリを再起動すると消えます。</li>
+        <li><b>履歴・ランキング・設定画面の一部はダミー。</b> ただし効果音と振動の切り替えは実際に効きます。</li>
+        <li><b>標識データは福岡市西区のみ。</b> 県全体版（60,215件）に差し替えてもそのまま動く想定です。</li>
+        <li><b>交差する別の道で止まった場合は区別できません。</b> 距離が縮んでいれば正走とみなすため、原理的な限界があります。</li>
+      </ul>
+    </div>
+  </section>
+
+  <div class="colophon">
+    <p>一時停止マナー向上アプリ — プロトタイプ / Flutter, iOS 実機検証済み</p>
+    <p>数値の出典はいずれも実装内の設定ファイルおよび福岡県警の交通規制情報（福岡市西区 6,926件）。</p>
+  </div>
+
+</div>
+
+<script>
+  // PDF: 印刷ダイアログから「PDFとして保存」。@media print で紙用の体裁に切り替わる。
+  document.getElementById('save-pdf').addEventListener('click', () => window.print());
+
+  // HTML: このページ自身を1ファイルとして書き出す。
+  // 図もCSSもすべてインラインなので、保存したファイルは単体でそのまま開ける。
+  document.getElementById('save-html').addEventListener('click', () => {
+    const clone = document.documentElement.cloneNode(true);
+    clone.querySelectorAll('.actions, script').forEach((el) => el.remove());
+
+    // ★ charset がないと、保存したファイルを開いたときに日本語が化ける。
+    //   配信元のヘッダに頼らず、ファイル自身に持たせる。
+    const head = clone.querySelector('head');
+    if (head && !head.querySelector('meta[charset]')) {
+      const meta = document.createElement('meta');
+      meta.setAttribute('charset', 'utf-8');
+      head.prepend(meta);
+    }
+
+    const html = '<!doctype html>\n<html lang="ja">' + clone.innerHTML + '</html>';
+    const url = URL.createObjectURL(new Blob([html], {type: 'text/html;charset=utf-8'}));
+
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'how-it-works.html';
+    a.click();
+    URL.revokeObjectURL(url);
+  });
+</script>
