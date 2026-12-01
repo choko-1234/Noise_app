@@ -21,6 +21,17 @@ class SimulatedLocationSource implements LocationSource {
   int _index = 0;
   double _speedMultiplier = 1.0;
   bool _loaded = false;
+  bool _started = false;
+
+  /// 出発地点で止まったまま待っているか。
+  ///
+  /// 自転車を借りるまではルートを走らせない。借りる前に走り出して
+  /// 標識を通り過ぎてしまうと、初めての人には何が起きたか分からないため。
+  bool _holding = false;
+  bool get isHolding => _holding;
+
+  /// 待機中に位置を流し直す間隔。止めると fix が古くなり「位置情報を取得中」に戻る。
+  static const _holdInterval = Duration(seconds: 1);
 
   @override
   String get label => 'シミュレータ';
@@ -64,20 +75,49 @@ class SimulatedLocationSource implements LocationSource {
 
   @override
   Future<void> start() async {
+    _started = true;
     await _load();
     if (_samples.isEmpty) return;
     if (_timer != null) return;
     _emitCurrentAndAdvance();
   }
 
-  /// 最初から再生し直す。
+  /// 最初から再生し直す。待機中なら出発地点に戻って待機を続ける。
   Future<void> restart() async {
+    final wasStarted = _started;
     await stop();
     _index = 0;
-    await start();
+    if (wasStarted) await start();
+  }
+
+  /// 出発地点に戻って止まったまま待つ。
+  Future<void> hold() async {
+    _holding = true;
+    await restart();
+  }
+
+  /// 出発地点からルートを走り出す。
+  Future<void> play() async {
+    _holding = false;
+    await restart();
   }
 
   void _emitCurrentAndAdvance() {
+    if (_holding) {
+      final first = _samples.first;
+      _controller.add(RiderFix(
+        lat: first.lat,
+        lon: first.lon,
+        speedMps: 0,
+        accuracyMeters: first.accuracyMeters,
+        timestamp: DateTime.now(),
+      ));
+      _index = 0;
+      _timer?.cancel();
+      _timer = Timer(_holdInterval, _emitCurrentAndAdvance);
+      return;
+    }
+
     if (_index >= _samples.length) {
       // 末尾まで来たら先頭に戻す(デモ中に何度でも見せられるように)。
       _index = 0;
@@ -98,7 +138,7 @@ class SimulatedLocationSource implements LocationSource {
 
   void _scheduleNext() {
     _timer?.cancel();
-    if (_samples.isEmpty) return;
+    if (_samples.isEmpty || _holding) return;
 
     final current = _samples[(_index - 1).clamp(0, _samples.length - 1)];
     final next = _samples[_index % _samples.length];
@@ -111,6 +151,7 @@ class SimulatedLocationSource implements LocationSource {
 
   @override
   Future<void> stop() async {
+    _started = false;
     _timer?.cancel();
     _timer = null;
   }

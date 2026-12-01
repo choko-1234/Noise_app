@@ -19,6 +19,29 @@ abstract final class AppColors {
   /// 加点演出のグロー。const で使うため alpha 込みで持つ。
   static const brandGlow = Color(0x8010B981);
 
+  /// ボタンの塗り。ブランドより少し深く落ち着いた緑。
+  static const brandButton = Color(0xFF16805F);
+
+  // ── 面と背景(参考デザインの淡いミント) ──
+  /// 画面の地の色。
+  static const canvas = Color(0xFFF3FAF6);
+
+  /// 背景グラデーションの上端・下端。
+  static const canvasTop = Color(0xFFE3F4EC);
+  static const canvasBottom = Color(0xFFF8FCFA);
+
+  /// タブの選択中・小さな札の面。
+  static const mint = Color(0xFFDDF3E9);
+
+  /// カードの柔らかい影(緑み)。
+  static const cardShadow = Color(0x1A0F5132);
+
+  /// 本文の濃い色。真っ黒ではなく緑みのある墨色。
+  static const ink = Color(0xFF15302A);
+
+  /// トロフィーなどの金色。
+  static const gold = Color(0xFFF2B01E);
+
   // ── 検知フローの状態 ──
   // 進行につれて 青 → 橙 → 黄 → 緑。色相で切り替えるのは、
   // 濃淡だけだと屋外の直射日光下で見分けがつかないため。
@@ -28,15 +51,16 @@ abstract final class AppColors {
   static const stopping = Color(0xFFCA8A04);
   static const success = brand;
 
+  // ── 返却レポートの「もらい損ね」 ──
+  // 赤にすると違反を責める画面に見えるので、接近中と同じ橙の淡い面にする。
+  static const missed = approaching;
+  static const missedPale = Color(0xFFFFF7ED);
+  static const missedBorder = Color(0xFFFED7AA);
+
   // ── 情報表示(青) ──
   static const info = Color(0xFF2563EB);
   static const infoPale = Color(0xFFEFF6FF);
   static const infoBorder = Color(0xFFBFDBFE);
-
-  // ── 順位 ──
-  static const medalGold = Color(0xFFFBBF24);
-  static const medalSilver = Color(0xFF94A3B8);
-  static const medalBronze = Color(0xFFD97706);
 
   // ── 地図上の標識マーカー ──
   // マーカー本体は実物の標識画像で、塗りは変えない。

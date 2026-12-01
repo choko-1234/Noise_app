@@ -1,9 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../config/app_colors.dart';
 import '../config/detection_config.dart';
 import '../models/detection_state.dart';
 import '../state/detection_controller.dart';
+import '../state/rental_controller.dart';
+import 'common/app_surfaces.dart';
+import 'rental/rental_screen.dart' show formatElapsed;
 
 /// 現在の検知状態を示すカード。地図の上に重ねる。
 ///
@@ -17,90 +21,205 @@ class StatusCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final state = controller.uiState;
     final palette = _paletteFor(state);
+    // テストなどで RentalController を置いていない画面でも組めるよう nullable で読む。
+    final rental = context.watch<RentalController?>();
 
-    return Card(
-      elevation: 6,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                _StatusDot(color: palette.accent, pulsing: state == DetectionUiState.scanning),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    state.label,
-                    style: TextStyle(
-                      fontSize: 17,
-                      fontWeight: FontWeight.w700,
-                      color: palette.accent,
+    final nearSign =
+        state == DetectionUiState.approaching ||
+        state == DetectionUiState.stopping ||
+        state == DetectionUiState.success;
+
+    return SoftCard(
+      radius: 26,
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 5,
+                ),
+                decoration: BoxDecoration(
+                  color: AppColors.mint,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _StatusDot(
+                      color: AppColors.brand,
+                      pulsing: state != DetectionUiState.waiting,
                     ),
+                    const SizedBox(width: 6),
+                    const Text(
+                      'リアルタイム監視中',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.ink,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const Spacer(),
+              _PointsBadge(points: controller.pointStore.totalPoints),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              if (nearSign) ...[
+                Image.asset(AppImages.stopSign, width: 38, height: 38),
+                const SizedBox(width: 10),
+              ],
+              Expanded(
+                child: Text(
+                  state.label,
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                    color: nearSign ? palette.accent : AppColors.ink,
                   ),
                 ),
-                Text(
-                  '${controller.pointStore.totalPoints} pt',
-                  style: const TextStyle(
-                    fontSize: 17,
-                    fontWeight: FontWeight.w700,
+              ),
+            ],
+          ),
+          if (rental != null && rental.isRiding) ...[
+            const SizedBox(height: 8),
+            _RidingChip(rental: rental),
+          ],
+          if (state == DetectionUiState.approaching) ...[
+            const SizedBox(height: 8),
+            _ApproachDetail(controller: controller),
+          ],
+          if (state == DetectionUiState.stopping) ...[
+            const SizedBox(height: 10),
+            _StopProgress(controller: controller),
+          ],
+          if (state == DetectionUiState.success) ...[
+            const SizedBox(height: 6),
+            _SuccessDetail(controller: controller),
+          ],
+          if (state == DetectionUiState.scanning) ...[
+            const SizedBox(height: 6),
+            Text(
+              _scanningHint(controller),
+              style: TextStyle(fontSize: 12.5, color: AppColors.textMuted),
+            ),
+          ],
+          if (controller.errorMessage != null) ...[
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                const Icon(
+                  Icons.warning_amber_rounded,
+                  size: 16,
+                  color: AppColors.warning,
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    controller.errorMessage!,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: AppColors.warning,
+                    ),
                   ),
                 ),
               ],
             ),
-            if (state == DetectionUiState.approaching) ...[
-              const SizedBox(height: 8),
-              _ApproachDetail(controller: controller),
-            ],
-            if (state == DetectionUiState.stopping) ...[
-              const SizedBox(height: 10),
-              _StopProgress(controller: controller),
-            ],
-            if (state == DetectionUiState.success) ...[
-              const SizedBox(height: 6),
-              _SuccessDetail(controller: controller),
-            ],
-            if (state == DetectionUiState.scanning) ...[
-              const SizedBox(height: 6),
-              Text(
-                controller.sourceKind == LocationSourceKind.simulator
-                    ? 'シミュレータで再生中 — 周辺の標識を監視しています'
-                    : '周辺の一時停止標識を監視しています',
-                style: TextStyle(fontSize: 12.5, color: AppColors.textMuted),
-              ),
-            ],
-            if (controller.errorMessage != null) ...[
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  const Icon(Icons.warning_amber_rounded,
-                      size: 16, color: AppColors.warning),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: Text(
-                      controller.errorMessage!,
-                      style: const TextStyle(
-                          fontSize: 12, color: AppColors.warning),
-                    ),
-                  ),
-                ],
-              ),
-            ],
           ],
-        ),
+        ],
       ),
     );
   }
 
+  static String _scanningHint(DetectionController controller) {
+    if (controller.sourceKind == LocationSourceKind.gps) {
+      return '「止まれ」の標識の手前で3秒止まると、ポイントがたまります';
+    }
+    if (!controller.rideActive) {
+      return 'デモ: 「借りる」から自転車を借りると走り出します';
+    }
+    return controller.simulator.isHolding
+        ? 'デモの自転車は出発を待っています'
+        : 'デモの自転車が走っています';
+  }
+
   _Palette _paletteFor(DetectionUiState state) => switch (state) {
-        DetectionUiState.waiting => const _Palette(AppColors.waiting),
-        DetectionUiState.scanning => const _Palette(AppColors.scanning),
-        DetectionUiState.approaching => const _Palette(AppColors.approaching),
-        DetectionUiState.stopping => const _Palette(AppColors.stopping),
-        DetectionUiState.success => const _Palette(AppColors.success),
-      };
+    DetectionUiState.waiting => const _Palette(AppColors.waiting),
+    DetectionUiState.scanning => const _Palette(AppColors.scanning),
+    DetectionUiState.approaching => const _Palette(AppColors.approaching),
+    DetectionUiState.stopping => const _Palette(AppColors.stopping),
+    DetectionUiState.success => const _Palette(AppColors.success),
+  };
+}
+
+/// レンタル中であることと、ここまでの一時停止の結果。
+class _RidingChip extends StatelessWidget {
+  const _RidingChip({required this.rental});
+
+  final RentalController rental;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: AppColors.mint,
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(Icons.pedal_bike, size: 16, color: AppColors.brand),
+          const SizedBox(width: 6),
+          Text(
+            'レンタル中 ${formatElapsed(rental.elapsed)}'
+            '  ・ 一時停止 ${rental.stoppedCount}/${rental.passes.length}',
+            style: const TextStyle(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w700,
+              color: AppColors.brand,
+              fontFeatures: [FontFeature.tabularFigures()],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 右上のポイント。緑のグラデーションの小さな札。
+class _PointsBadge extends StatelessWidget {
+  const _PointsBadge({required this.points});
+
+  final int points;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+    decoration: BoxDecoration(
+      borderRadius: BorderRadius.circular(999),
+      gradient: const LinearGradient(
+        colors: [Color(0xFF1FA67C), AppColors.brandDeep],
+      ),
+    ),
+    child: Text(
+      '$points pt',
+      style: const TextStyle(
+        fontSize: 14,
+        fontWeight: FontWeight.w800,
+        color: Colors.white,
+        fontFeatures: [FontFeature.tabularFigures()],
+      ),
+    ),
+  );
 }
 
 class _Palette {
@@ -123,22 +242,13 @@ class _ApproachDetail extends StatelessWidget {
         const Icon(Icons.straighten, size: 16, color: AppColors.approaching),
         const SizedBox(width: 6),
         Text(
-          '残り ${cone.distanceMeters.toStringAsFixed(1)} m',
-          style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
-        ),
-        const SizedBox(width: 14),
-        const Icon(Icons.speed, size: 16, color: AppColors.approaching),
-        const SizedBox(width: 6),
-        Text(
-          controller.lastFix?.hasValidSpeed == true
-              ? '${controller.lastFix!.speedMps!.toStringAsFixed(1)} m/s'
-              : '速度不明',
+          'あと ${cone.distanceMeters.toStringAsFixed(0)} m',
           style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
         ),
         const Spacer(),
         Text(
-          'ここで止まってください',
-          style: TextStyle(fontSize: 12, color: AppColors.textMuted),
+          '標識の手前で3秒止まってください',
+          style: TextStyle(fontSize: 12.5, color: AppColors.textMuted),
         ),
       ],
     );
@@ -160,8 +270,13 @@ class _SuccessDetail extends StatelessWidget {
 
     if (cooldown == null) {
       return Text(
-        '+${DetectionConfig.pointsPerStop} pt を獲得しました',
-        style: TextStyle(fontSize: 12.5, color: AppColors.textMuted),
+        '+${DetectionConfig.pointsPerStop} pt',
+        style: const TextStyle(
+          fontSize: 30,
+          fontWeight: FontWeight.w900,
+          color: AppColors.brand,
+          height: 1.1,
+        ),
       );
     }
 
@@ -210,10 +325,8 @@ class _StopProgress extends StatelessWidget {
                 child: CircularProgressIndicator(
                   value: controller.stopProgress,
                   strokeWidth: 5,
-                  backgroundColor:
-                      AppColors.stopping.withValues(alpha: 0.15),
-                  valueColor:
-                      const AlwaysStoppedAnimation(AppColors.stopping),
+                  backgroundColor: AppColors.stopping.withValues(alpha: 0.15),
+                  valueColor: const AlwaysStoppedAnimation(AppColors.stopping),
                 ),
               ),
               Text(

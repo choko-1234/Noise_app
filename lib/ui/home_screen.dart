@@ -3,9 +3,11 @@ import 'package:provider/provider.dart';
 
 import '../config/app_colors.dart';
 import '../models/detection_state.dart';
+import '../state/app_tab_controller.dart';
 import '../state/detection_controller.dart';
-import 'debug_panel.dart';
+import 'common/app_surfaces.dart';
 import 'detection_map.dart';
+import 'onboarding/tutorial_targets.dart';
 import 'point_award_overlay.dart';
 import 'status_card.dart';
 
@@ -34,7 +36,29 @@ class HomeScreen extends StatelessWidget {
             child: SafeArea(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
-                child: StatusCard(controller: controller),
+                child: StatusCard(
+                  key: TutorialTargets.statusCard,
+                  controller: controller,
+                ),
+              ),
+            ),
+          ),
+
+          // 下の札。押すと履歴へ。
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 16,
+            child: Center(
+              child: GestureDetector(
+                onTap: () => context
+                    .read<AppTabController>()
+                    .select(AppTabController.history),
+                child: const StatusPill(
+                  label: '安全運転で、もっとポイントをゲット！',
+                  icon: Icons.emoji_events,
+                  color: AppColors.gold,
+                ),
               ),
             ),
           ),
@@ -49,26 +73,6 @@ class HomeScreen extends StatelessWidget {
               ),
             ),
         ],
-      ),
-      floatingActionButton: FloatingActionButton.small(
-        heroTag: 'debug',
-        onPressed: () => showModalBottomSheet(
-          context: context,
-          isScrollControlled: true,
-          backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-          shape: const RoundedRectangleBorder(
-            borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-          ),
-          // シート内でも最新の値が流れるように購読しなおす。
-          builder: (_) => ChangeNotifierProvider<DetectionController>.value(
-            value: controller,
-            child: Consumer<DetectionController>(
-              builder: (_, c, _) => DebugPanel(controller: c),
-            ),
-          ),
-        ),
-        tooltip: 'デバッグパネル',
-        child: const Icon(Icons.tune),
       ),
     );
   }

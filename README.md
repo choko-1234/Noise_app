@@ -1,4 +1,7 @@
-# 一時停止マナー向上アプリ — プロトタイプ
+# まなちゃり — 一時停止マナー向上アプリ(プロトタイプ)
+
+**ブラウザで試す: https://choko-1234.github.io/Noise_app/**
+(`main` に push すると GitHub Actions が Web 版をビルドして自動で公開する。`.github/workflows/deploy-web.yml`)
 
 自転車の一時停止マナーを向上させるアプリのプロトタイプ。
 一時停止標識への接近をリアルタイムに検知し、実際に止まったらポイントを付与する。
@@ -7,13 +10,32 @@
 
 ```bash
 flutter pub get
-flutter test          # 42件
+flutter test          # 62件
 flutter run -d chrome # または -d macos / -d <iPhone>
 ```
 
-起動直後は**シミュレータ再生**が既定。実機を走らせなくても
-「接近 → 減速 → 3秒停止 → 加点演出」が約16秒で一通り流れる。
-右下の ⚙ ボタンでデバッグパネルが開き、実GPSへの切替や再生操作ができる。
+初回起動では「デモで体験する(シミュレータ)」か「実際に走って体験する(実GPS)」を選ぶ。
+選んだあとはスポットライト付きのチュートリアルが始まり、
+「ポートで借りる → 走って一時停止 → ポイント → 返却して割引」の順に案内する。
+
+- シミュレータは、自転車を借りるまで出発地点で待機し、借りると走り出す。
+  「接近 → 減速 → 3秒停止 → 加点演出」が約16秒で一通り流れる。
+- ポートと貸し出しは体験用のモック。どちらのモードでも、いまいる場所のすぐ前(8m)にポートを置く。
+- モードの切替・チュートリアルのやり直しは「設定」から。
+- デバッグパネルと検知のしきい値は「設定 → 開発者向け」に畳んである。
+- **デモ発表用のログアウト**: 「設定 → ログアウト」で、ポイント・履歴・貸し出し・モード・チュートリアルを
+  すべて初期化し、初めて開いたときの起動画面に戻る。
+
+### 差し替え用の絵
+
+次の4枚は `assets/images/` に置いて再ビルドするだけで差し替わる。無い間は代わりの絵(アイコンや図形)を出す。
+
+| ファイル | 使う画面 | 推奨 |
+|---|---|---|
+| `welcome_hero.png` | 起動画面のイラスト | 縦長、横 1080px 以上 |
+| `trophy.png` | ポイント獲得の演出 | 背景透過、正方形 512px |
+| `avatar.png` | 設定のプロフィール | 背景透過、正方形 512px |
+| `skyline.png` | 設定画面の下の街並み | 背景透過、横長 |
 
 ## 検知ロジック
 
@@ -99,9 +121,10 @@ lib/
 ├── data/      sign_repository(CSV+グリッド索引) / point_store
 ├── location/  location_source(抽象) / gps / simulated
 ├── sensors/   motion_monitor / feedback_player(振動・効果音)
-├── state/     detection_controller (ChangeNotifier)
+├── state/     detection_controller / rental_controller / onboarding_controller
+                / tutorial_controller / app_tab_controller (ChangeNotifier)
 └── ui/        home / status_card / detection_map / point_award_overlay
-                / debug_panel / mock(履歴・ランキング・設定)
+                / debug_panel / mock(履歴・設定) / rental / onboarding(モード選択・チュートリアル)
 how-it-works.html                  発表用の解説資料(図解・単体で開ける)
 ```
 
@@ -112,4 +135,4 @@ how-it-works.html                  発表用の解説資料(図解・単体で�
 ## スコープ外
 
 ユーザー認証、バックエンド連携、バックグラウンド動作は含まない。
-履歴・ランキング・設定画面は静的なダミーデータのモック。
+履歴画面と、設定のアカウント項目は静的なダミーデータのモック。

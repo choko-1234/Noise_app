@@ -19,9 +19,9 @@ enum DetectionUiState {
 extension DetectionUiStateLabel on DetectionUiState {
   String get label => switch (this) {
         DetectionUiState.waiting => '位置情報を取得中…',
-        DetectionUiState.scanning => '検知中',
-        DetectionUiState.approaching => '一時停止標識に接近中',
-        DetectionUiState.stopping => '停止を確認中…',
+        DetectionUiState.scanning => '標識を見守っています',
+        DetectionUiState.approaching => '「止まれ」が近づいています',
+        DetectionUiState.stopping => '止まっていることを確認中…',
         DetectionUiState.success => '一時停止できました！',
       };
 }

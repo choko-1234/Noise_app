@@ -19,6 +19,8 @@ void main() {
     addTearDown(controller.dispose);
 
     await controller.initialize();
+    // 借りるまでは出発地点で待つので、借りたことにして走らせる。
+    await controller.setRideActive(true);
 
     final seen = <DetectionUiState>{};
     final startPoints = controller.pointStore.totalPoints;

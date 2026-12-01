@@ -41,7 +41,8 @@ class DebugPanel extends StatelessWidget {
           _section('位置'),
           _row('供給元', controller.sourceKind == LocationSourceKind.gps
               ? 'GPS'
-              : 'シミュレータ (${controller.simulator.index}/${controller.simulator.sampleCount})'),
+              : 'シミュレータ (${controller.simulator.index}/${controller.simulator.sampleCount})'
+                  '${controller.simulator.isHolding ? '  出発地点で待機中' : ''}'),
           _row('緯度経度', fix == null
               ? '—'
               : '${fix.lat.toStringAsFixed(7)}, ${fix.lon.toStringAsFixed(7)}'),
@@ -118,26 +119,10 @@ class DebugPanel extends StatelessWidget {
 
           const SizedBox(height: 20),
           _section('操作'),
-          const SizedBox(height: 8),
-          SegmentedButton<LocationSourceKind>(
-            segments: const [
-              ButtonSegment(
-                value: LocationSourceKind.simulator,
-                label: Text('シミュレータ'),
-                icon: Icon(Icons.play_circle_outline, size: 18),
-              ),
-              ButtonSegment(
-                value: LocationSourceKind.gps,
-                label: Text('実GPS'),
-                icon: Icon(Icons.satellite_alt, size: 18),
-              ),
-            ],
-            selected: {controller.sourceKind},
-            onSelectionChanged: (s) => controller.setSource(s.first),
-          ),
+          // シミュレータ/実GPS の切り替えは、設定の「体験のしかた」に移した。
 
           if (controller.sourceKind == LocationSourceKind.simulator) ...[
-            const SizedBox(height: 12),
+            const SizedBox(height: 8),
             Row(
               children: [
                 FilledButton.tonalIcon(
@@ -179,6 +164,12 @@ class DebugPanel extends StatelessWidget {
                 ),
               ),
             ],
+          ),
+          const SizedBox(height: 10),
+          OutlinedButton.icon(
+            onPressed: controller.debugRecordMiss,
+            icon: const Icon(Icons.do_not_disturb_on_outlined, size: 18),
+            label: const Text('止まれなかった通過を記録(返却レポート用)'),
           ),
           const SizedBox(height: 10),
           OutlinedButton.icon(

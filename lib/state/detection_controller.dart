@@ -15,6 +15,7 @@ import '../logic/cone_tracker.dart';
 import '../logic/geo.dart';
 import '../logic/stop_judge.dart';
 import '../models/detection_state.dart';
+import '../models/rental.dart';
 import '../models/rider_fix.dart';
 import '../models/stop_sign.dart';
 import '../sensors/feedback_player.dart';
@@ -29,8 +30,12 @@ class DetectionController extends ChangeNotifier {
   DetectionController({
     SignRepository? repository,
     PointStore? pointStore,
-  }) : pointStore = pointStore ?? PointStore() {
+    LocationSourceKind initialSource = LocationSourceKind.simulator,
+  })  : pointStore = pointStore ?? PointStore(),
+        _sourceKind = initialSource {
     _repository = repository;
+    // 自転車を借りるまでは、シミュレータを出発地点で待たせる。
+    _simSource.hold();
   }
 
   SignRepository? _repository;
@@ -51,13 +56,26 @@ class DetectionController extends ChangeNotifier {
   StreamSubscription<RiderFix>? _fixSubscription;
   Timer? _ticker;
 
+  final StreamController<PassEvent> _passEvents =
+      StreamController<PassEvent>.broadcast();
+
+  /// 標識を1回通り過ぎるたびに、止まれたかどうかを流す。
+  ///
+  /// レンタル中の「止まれた数 / 近づいた数」を数えるのに使う。
+  /// 正しい向きで近づいた訪問だけを流す(逆走は流さない)。
+  Stream<PassEvent> get passEvents => _passEvents.stream;
+
   // ---- 公開状態 -------------------------------------------------
 
   bool get isReady => _repository != null;
   SignRepository? get repository => _repository;
 
-  LocationSourceKind _sourceKind = LocationSourceKind.simulator;
+  LocationSourceKind _sourceKind;
   LocationSourceKind get sourceKind => _sourceKind;
+
+  /// 自転車に乗っている間か。シミュレータはこの間だけルートを走る。
+  bool _rideActive = false;
+  bool get rideActive => _rideActive;
 
   SimulatedLocationSource get simulator => _simSource;
 
@@ -135,6 +153,16 @@ class DetectionController extends ChangeNotifier {
 
   final Map<int, DateTime> _lastAwardedAt = {};
   int? _visitedSignId;
+  StopSign? _visitedSign;
+
+  /// この訪問で一度でも正しい向きで近づいたか。
+  ///
+  /// _coneEngaged は毎tick計算し直すので、訪問の終わりには使えない。
+  bool _visitEverEngaged = false;
+
+  /// この訪問の結果を passEvents に流し済みか。
+  /// デバッグの「停止成功を再現」で先に流したとき、出口で二重に流さないため。
+  bool _visitReported = false;
   bool _awardedThisVisit = false;
 
   /// この訪問で停止に成功したか。
@@ -220,6 +248,32 @@ class DetectionController extends ChangeNotifier {
     await _attachSource();
   }
 
+  /// 借りたら走り出し、返したら出発地点に戻って待つ(シミュレータのみ)。
+  ///
+  /// 実GPSでは何もしない。位置は本人が動かすため。
+  Future<void> setRideActive(bool active) async {
+    if (_rideActive == active) return;
+    _rideActive = active;
+    await _applySimulatorMotion();
+    notifyListeners();
+  }
+
+  /// チュートリアルの説明を読んでいる間は、借りていても走り出さない。
+  ///
+  /// 説明の裏で標識に着いてしまうと、いちばん見せたい場面を見逃すため。
+  bool _simPausedForGuide = false;
+
+  Future<void> setSimulatorPausedForGuide(bool paused) async {
+    if (_simPausedForGuide == paused) return;
+    _simPausedForGuide = paused;
+    await _applySimulatorMotion();
+    notifyListeners();
+  }
+
+  Future<void> _applySimulatorMotion() => _rideActive && !_simPausedForGuide
+      ? _simSource.play()
+      : _simSource.hold();
+
   void toggleMap() {
     _mapEnabled = !_mapEnabled;
     notifyListeners();
@@ -265,6 +319,7 @@ class DetectionController extends ChangeNotifier {
 
     if (cone == null) {
       _judge.reset();
+      _closeVisit(now);
       _resetVisit();
       _feedback.stopConePulse();
       _coneEngaged = false;
@@ -276,7 +331,11 @@ class DetectionController extends ChangeNotifier {
 
     // 別の標識のコーンに入り直したら、判定をやり直す。
     if (_visitedSignId != cone.sign.id) {
+      _closeVisit(now);
       _visitedSignId = cone.sign.id;
+      _visitedSign = cone.sign;
+      _visitEverEngaged = false;
+      _visitReported = false;
       _awardedThisVisit = false;
       _succeededThisVisit = false;
       _approach.reset();
@@ -285,6 +344,7 @@ class DetectionController extends ChangeNotifier {
 
     // 逆走の除外。標識へ近づいた形跡がなければ、この訪問は無効。
     _coneEngaged = _approach.update(cone.distanceMeters);
+    if (_coneEngaged) _visitEverEngaged = true;
 
     if (!_coneEngaged) {
       // 何も鳴らさない。地図では標識をグレーアウトして「対象外」を示す。
@@ -372,8 +432,19 @@ class DetectionController extends ChangeNotifier {
     _successUntil = now.add(DetectionConfig.successOverlayDuration);
   }
 
+  /// 訪問の終わりに、止まれたかどうかを確定して流す。
+  void _closeVisit(DateTime now) {
+    final sign = _visitedSign;
+    if (sign == null || !_visitEverEngaged || _visitReported) return;
+    _visitReported = true;
+    _passEvents.add(PassEvent(sign: sign, at: now, stopped: _succeededThisVisit));
+  }
+
   void _resetVisit() {
     _visitedSignId = null;
+    _visitedSign = null;
+    _visitEverEngaged = false;
+    _visitReported = false;
     _awardedThisVisit = false;
     _succeededThisVisit = false;
     _approach.reset();
@@ -439,8 +510,33 @@ class DetectionController extends ChangeNotifier {
     _award(sign, fix, now);
     _feedback.playSuccess();
     _uiState = DetectionUiState.success;
+
+    // コーンの外で押すと訪問の終わりが来ないので、ここで流す。
+    // 判定中の標識なら、出口で二重に流さないよう流し済みにしておく。
+    if (_visitedSign?.id == sign.id) _visitReported = true;
+    _passEvents.add(PassEvent(sign: sign, at: now, stopped: true));
     notifyListeners();
   }
+
+  /// ポイントを使う(レンタサイクルの割引など)。残高の表示も更新させる。
+  void spendPoints(PointSpend spend) {
+    pointStore.spend(spend);
+    notifyListeners();
+  }
+
+  /// 止まらずに通り過ぎた1件を流す。
+  ///
+  /// デモ用の標識は2本しかなく、シミュレータでは「止まれなかった」が起きない。
+  /// 返却画面の「もらい損ね」を見せるための保険。
+  void debugRecordMiss() {
+    final sign = _activeCone?.sign ?? nearestSign()?.sign;
+    if (sign == null) return;
+    _passEvents.add(PassEvent(sign: sign, at: DateTime.now(), stopped: false));
+  }
+
+  /// テスト用。位置の供給元を通さずに fix を1件流す。
+  @visibleForTesting
+  void debugFeedFix(RiderFix fix) => _onFix(fix);
 
   /// クールダウンと獲得履歴を消して、同じ標識で何度でもデモできるようにする。
   void debugResetAwards() {
@@ -454,6 +550,21 @@ class DetectionController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// 初めて開いた状態に戻す(ログアウト用)。
+  ///
+  /// ポイントと獲得の記録を消し、デモ(シミュレータ)を出発地点で待たせ、
+  /// 地図・効果音・振動も既定に戻す。
+  Future<void> resetForNewUser() async {
+    debugResetAwards();
+    _mapEnabled = true;
+    _feedback.soundEnabled = true;
+    _feedback.vibrationEnabled = true;
+    await setSimulatorPausedForGuide(false);
+    await setRideActive(false);
+    await setSource(LocationSourceKind.simulator);
+    notifyListeners();
+  }
+
   @override
   void dispose() {
     _ticker?.cancel();
@@ -462,6 +573,7 @@ class DetectionController extends ChangeNotifier {
     _simSource.dispose();
     _motion.dispose();
     _feedback.dispose();
+    _passEvents.close();
     WakelockPlus.disable().catchError((Object _) {});
     super.dispose();
   }
