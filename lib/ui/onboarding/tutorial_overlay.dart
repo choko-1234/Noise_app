@@ -174,11 +174,13 @@ class _SpotlightPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final cutout = RRect.fromRectAndRadius(hole, const Radius.circular(20));
-    final shade = Path.combine(
-      PathOperation.difference,
-      Path()..addRect(Offset.zero & size),
-      Path()..addRRect(cutout),
-    );
+    // ★ Path.combine(difference) は使わない。Web版(iPhone の Safari)では
+    //   切り抜きが効かず、枠の中まで暗いままになった。
+    //   外枠と穴を1本のパスに入れて even-odd で塗れば、どの描画方式でも穴が開く。
+    final shade = Path()
+      ..fillType = PathFillType.evenOdd
+      ..addRect(Offset.zero & size)
+      ..addRRect(cutout);
     canvas.drawPath(
       shade,
       Paint()..color = Colors.black.withValues(alpha: 0.66),
