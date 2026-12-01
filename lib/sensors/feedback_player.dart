@@ -6,6 +6,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show HapticFeedback;
 
 import '../config/detection_config.dart';
+import 'web_feedback_stub.dart'
+    if (dart.library.js_interop) 'web_feedback_web.dart';
 
 /// 振動と効果音の再生をまとめる。
 ///
@@ -19,6 +21,9 @@ class FeedbackPlayer {
   final VoidCallback? onVibrate;
 
   AudioPlayer? _player;
+
+  /// ブラウザ版の振動と効果音。アプリ版では何もしない。
+  final WebFeedback _web = WebFeedback();
   Timer? _pulseTimer;
   bool _audioReady = false;
 
@@ -35,6 +40,12 @@ class FeedbackPlayer {
   }
 
   Future<void> initialize() async {
+    if (kIsWeb) {
+      // ブラウザでは audioplayers を使わず Web Audio で鳴らす(web_feedback_web.dart)。
+      await _web.load('assets/${DetectionConfig.successSoundAsset}');
+      return;
+    }
+
     if (!_platformSupported) {
       debugPrint('この環境では効果音を再生できません。振動のみで動作します。');
       return;
@@ -65,13 +76,20 @@ class FeedbackPlayer {
     }
   }
 
+  /// ブラウザ版で、ユーザーのタップの処理中に呼ぶ。以降は効果音を鳴らせる。
+  void unlockForWeb() {
+    if (kIsWeb) _web.unlock();
+  }
+
   /// コーンに入っている間、一定間隔でバイブを鳴らし続ける。
   /// 既に鳴らしている場合は何もしない(標識が変わっても鳴らし直さない)。
   void startConePulse() {
     if (_pulseTimer != null) return;
     _pulse(); // 入った瞬間に1発目
-    _pulseTimer =
-        Timer.periodic(DetectionConfig.conePulseInterval, (_) => _pulse());
+    _pulseTimer = Timer.periodic(
+      DetectionConfig.conePulseInterval,
+      (_) => _pulse(),
+    );
   }
 
   /// コーンを出た / 停止に成功したときに止める。
@@ -86,7 +104,11 @@ class FeedbackPlayer {
     if (!vibrationEnabled) return;
     // ★ HapticFeedback.vibrate は iOS で通知と同じ「ブルッ」を鳴らす。
     //   heavyImpact などの Taptic Engine 系は手に持っていないと気づけない。
-    HapticFeedback.vibrate();
+    if (kIsWeb) {
+      _web.vibrate(const [200]);
+    } else {
+      HapticFeedback.vibrate();
+    }
     onVibrate?.call();
   }
 
@@ -95,8 +117,17 @@ class FeedbackPlayer {
     stopConePulse();
 
     if (vibrationEnabled) {
-      HapticFeedback.heavyImpact();
+      if (kIsWeb) {
+        _web.vibrate(const [120, 80, 120]);
+      } else {
+        HapticFeedback.heavyImpact();
+      }
       onVibrate?.call();
+    }
+
+    if (kIsWeb) {
+      if (soundEnabled) _web.playChime();
+      return;
     }
 
     final player = _player;

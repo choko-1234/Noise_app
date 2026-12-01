@@ -207,6 +207,9 @@ class DetectionController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// ブラウザ版: 画面がタップされるたびに呼ぶ。最初の1回で効果音を鳴らせるようになる。
+  void unlockFeedback() => _feedback.unlockForWeb();
+
   bool get vibrationEnabled => _feedback.vibrationEnabled;
   set vibrationEnabled(bool value) {
     _feedback.vibrationEnabled = value;

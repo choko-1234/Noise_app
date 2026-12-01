@@ -69,7 +69,14 @@ class StopMannerApp extends StatelessWidget {
         builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(
           // どの画面も淡い地なので、時刻や電池の表示は濃い色にする。
           value: SystemUiOverlayStyle.dark,
-          child: TutorialOverlay(child: child!),
+          // ブラウザは画面に触れるまで音を鳴らさないので、タップのたびに許可を取る。
+          // Listener はタップの処理中に呼ばれるので、ブラウザがそれを操作として認める。
+          child: Listener(
+            behavior: HitTestBehavior.translucent,
+            onPointerUp: (_) =>
+                context.read<DetectionController>().unlockFeedback(),
+            child: TutorialOverlay(child: child!),
+          ),
         ),
         home: const RootScreen(),
       ),

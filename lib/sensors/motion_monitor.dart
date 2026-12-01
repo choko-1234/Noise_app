@@ -36,30 +36,34 @@ class MotionMonitor {
 
     if (!_platformSupported) {
       _available = false;
-      debugPrint('このプラットフォームには加速度センサーがありません。'
-          '停止判定はGPS速度のみで動作します。');
+      debugPrint(
+        'このプラットフォームには加速度センサーがありません。'
+        '停止判定はGPS速度のみで動作します。',
+      );
       return;
     }
 
     try {
-      _subscription = userAccelerometerEventStream(
-        samplingPeriod: SensorInterval.gameInterval, // 約 20ms
-      ).listen(
-        (event) {
-          final magnitude =
-              math.sqrt(event.x * event.x + event.y * event.y + event.z * event.z);
-          _buffer.add(_Sample(DateTime.now(), magnitude));
-          _trim();
-        },
-        onError: (Object error) {
-          // デスクトップなど加速度センサーのない環境。
-          // 補助判定は無効になるが、主判定(GPS速度)だけで動く。
-          _available = false;
-          _buffer.clear();
-          debugPrint('加速度センサーを利用できません: $error');
-        },
-        cancelOnError: true,
-      );
+      _subscription =
+          userAccelerometerEventStream(
+            samplingPeriod: SensorInterval.gameInterval, // 約 20ms
+          ).listen(
+            (event) {
+              final magnitude = math.sqrt(
+                event.x * event.x + event.y * event.y + event.z * event.z,
+              );
+              _buffer.add(_Sample(DateTime.now(), magnitude));
+              _trim();
+            },
+            onError: (Object error) {
+              // デスクトップなど加速度センサーのない環境。
+              // 補助判定は無効になるが、主判定(GPS速度)だけで動く。
+              _available = false;
+              _buffer.clear();
+              debugPrint('加速度センサーを利用できません: $error');
+            },
+            cancelOnError: true,
+          );
     } catch (error) {
       _available = false;
       debugPrint('加速度センサーの購読に失敗しました: $error');
